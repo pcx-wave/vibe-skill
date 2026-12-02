@@ -55,8 +55,8 @@ while [ $# -gt 0 ]; do
       RESUME_LAST=1; shift ;;
     --no-resume) NO_RESUME=1; shift ;;
     --include)
-      # --include path:A-B — inject the verbatim lines A-B of path (inside the
-      # workdir) into the prompt as a REFERENCE block, so Vibe does not need to
+      # --include path:A-B — inject the verbatim lines A-B of path (relative: inside
+      # the workdir; absolute: anywhere, e.g. a scratchpad) into the prompt as a REFERENCE block, so Vibe does not need to
       # grep/read that region. Repeatable. Capped at DELEGATE_INCLUDE_MAX_BYTES.
       if [ $# -lt 2 ]; then echo "ERROR: --include needs path:A-B" >&2; exit 2; fi
       INCLUDES+=("$2"); shift 2 ;;
@@ -213,7 +213,17 @@ case "$AGENT" in
   plan|explore|readonly|planner|architect|code-reviewer|code-architect|code-explorer)
     READONLY=1; VIBE_AGENT_FLAG="auto-approve" ;;
   ""|default|lean|auto-approve) VIBE_AGENT_FLAG="auto-approve" ;;
-  *) VIBE_AGENT_FLAG="$AGENT" ;;
+  ask|accept-edits|smart-approve) VIBE_AGENT_FLAG="$AGENT" ;;
+  *)
+    # 2026-12-02: a shifted argument ("900" = timeout in the agent slot) launched a
+    # run that died with "Agent '900' not found" after 25 s. Refuse before launch.
+    echo "ERROR: unknown agent '$AGENT' (4th argument)." >&2
+    case "$AGENT" in
+      ''|*[!0-9]*) ;;
+      *) echo "  It is a number: arguments are <workdir> <prompt> [max-turns] [agent] [timeout-secs]; pass an empty agent \"\" to skip the slot." >&2 ;;
+    esac
+    echo "  Valid: ask | accept-edits | smart-approve | auto-approve, or empty; read-only aliases: plan explore readonly planner architect code-reviewer code-architect code-explorer." >&2
+    exit 2 ;;
 esac
 
 # Time budget (2026-11-09). TIMEOUT_SECS is the TOTAL wall-clock budget of the
@@ -499,9 +509,12 @@ for item in os.environ['INCLUDES_NL'].splitlines():
         a, b = int(a_s), int(b_s or a_s)
     except ValueError:
         sys.stderr.write(f"[include] bad range, skipped: {item}\n"); continue
-    ap = os.path.realpath(os.path.join(wd, path))
-    if not ap.startswith(wd + os.sep) or not os.path.isfile(ap):
-        sys.stderr.write(f"[include] not a file inside workdir, skipped: {item}\n"); continue
+    # Relative paths stay confined to the workdir. An ABSOLUTE path named by the
+    # caller is allowed anywhere, so facts/prompts can live in a scratchpad
+    # instead of polluting the repo root (2026-12-02).
+    ap = os.path.realpath(path if os.path.isabs(path) else os.path.join(wd, path))
+    if not os.path.isfile(ap) or (not os.path.isabs(path) and not ap.startswith(wd + os.sep)):
+        sys.stderr.write(f"[include] not a file (relative paths must be inside the workdir), skipped: {item}\n"); continue
     lines = open(ap, errors='replace').read().splitlines()
     a = max(1, min(a, len(lines))); b = max(a, min(b, len(lines)))
     chunk = '\n'.join(lines[a-1:b])

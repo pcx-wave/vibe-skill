@@ -30,6 +30,7 @@ report). It pays only when Vibe does the reading and the thinking.
 | 1 file, ≤10 lines, location known | Edit directly |
 | You could do it in 1-2 turns yourself | Edit directly: a delegation costs a prompt, a run and a review, and a failed one costs double |
 | You could paste the final code into the prompt | Edit directly (you already did the work) |
+| The facts are already gathered and what remains is writing or translating text blocks | Edit directly, even with auto mode ON (2026-12-02: a 15 min run on exactly this left a bug that took 5 min to fix by hand) |
 | Location unknown, logic to write, several files, much code to read | Delegate |
 
 ## 1. Workdir and decomposition
@@ -78,7 +79,9 @@ CONSTRAINTS: <what must not break; exact signatures; data field paths>  # option
 - **Give the regions, don't make Vibe grep them**: when you already know the
   lines, `sed -n 'A,Bp' file` yourself and pass `--include file:A-B` (repeatable)
   — the harness injects the verbatim region as a REFERENCE block and Vibe uses
-  it directly. The launch preflight refuses (exit 2, nothing launched) a prompt
+  it directly. Facts/prompt notes go in a scratchpad and are passed by
+  ABSOLUTE path (`--include /tmp/.../facts.md:1-60`), never written into the
+  workdir (repo pollution). The launch preflight refuses (exit 2, nothing launched) a prompt
   that misses a `TASK:`/`MODIFY:` header (MODIFY optional for
   read-only agents), names > 4 files, or says "read … first".
 - Files Vibe must read have to be **inside the workdir** (outside paths are
